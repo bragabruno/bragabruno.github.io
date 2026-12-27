@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bruno Braga, software engineer in Austin</title>
+<meta name="description" content="Bruno Braga, software engineer in Austin, Texas.">
+<script>
+// Dark or light: the visitor's own choice if there is one, otherwise the setting of their device
+{const device=matchMedia('(prefers-color-scheme: dark)');let saved;try{saved=localStorage.getItem('mode')}catch{}
+const root=document.documentElement;root.dataset.mode=saved||(device.matches?'dark':'light');
+device.addEventListener('change',e=>{let s;try{s=localStorage.getItem('mode')}catch{}if(!s){root.dataset.mode=e.matches?'dark':'light';dispatchEvent(new Event('modechange'))}})}
+</script>
+<link rel="icon" href="/assets/favicon/favicon.ico">
+<link rel="canonical" href="https://bragabruno.github.io/">
+<meta property="og:title" content="Bruno Braga">
+<meta property="og:description" content="Software engineer in Austin, Texas.">
+<style>
+:root{--page:#dedede;--ink:#222;--rule:#777;--red:#a11d1d;color-scheme:light}
+:root[data-mode=dark]{--page:#1e1e1e;--ink:#e6e6e6;--rule:#8a8a8a;--red:#ea5f57;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:18px/1.5 Helvetica,Arial,sans-serif}
+#page{position:relative;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+a{color:inherit}
+a:focus-visible,button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+main{position:relative;text-shadow:0 0 3px var(--page),0 0 3px var(--page),0 0 5px var(--page);width:100%;max-width:1120px;margin:auto;padding:48px 24px 90px}
+h1{font-size:clamp(44px,8vw,92px);line-height:1;letter-spacing:-.04em;margin:0 0 22px}
+p{margin:0 0 14px}
+.links a{display:inline-block;margin-right:22px;padding:10px 0;font-weight:700;text-underline-offset:5px}
+.links .in{color:var(--red)}
+.links a:hover{text-decoration-thickness:3px}
+ul{list-style:none;margin:34px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px}
+li a{display:block;height:100%;padding:14px 0 10px;border-top:1px solid var(--rule);text-decoration:none;font-size:16px}
+li a:hover{border-color:var(--ink)}
+li b{display:block;font-size:21px}
+li a:hover b{text-decoration:underline}
+#city{flex:none;width:max(100%,900px);aspect-ratio:1400/330}
+#tools{position:absolute;right:16px;top:14px;display:flex;gap:18px}
+button{font:14px Helvetica,Arial,sans-serif;color:inherit;background:none;border:0;border-bottom:1px solid var(--rule);padding:6px 0;cursor:pointer}
+@media(max-width:760px){main{padding:64px 20px 80px}ul{grid-template-columns:minmax(0,1fr);gap:14px}}
+</style>
+</head>
+<body>
+<div id="page">
+<canvas id="c" aria-hidden="true"></canvas>
+<main>
+  <h1>Bruno Braga</h1>
+  <p>I'm a software engineer in Austin, Texas. I mostly build backends and AI tools.</p>
+  <p class="links"><a class="in" href="https://www.linkedin.com/in/brunorbraga/">LinkedIn</a><a href="https://github.com/bragabruno">GitHub</a></p>
+  <ul>
+    <li><a href="https://github.com/bragabruno/atlas-agent-runtime"><b>Atlas</b>AI agents that look things up in documents</a></li>
+    <li><a href="https://github.com/bragabruno/claim-pilot"><b>Unclaimed Property Finder</b>A demo that matches people to property the state is holding</a></li>
+    <li><a href="https://github.com/bragabruno/mufw"><b>mufw</b>A small firewall for the Mac, written in Rust</a></li>
+  </ul>
+</main>
+<div id="city"></div>
+<div id="tools"><button id="mode" type="button">Dark</button><button id="stop" type="button">Stop the net</button></div>
+</div>
+<script>
+{
+const page=document.getElementById('page'),c=document.getElementById('c'),g=c.getContext('2d'),list=document.querySelector('ul'),stop=document.getElementById('stop');
+const mode=document.getElementById('mode'),root=document.documentElement;
+let dark,BG;
+// Grays are written for the light page (background 222) and turned around for the dark one (background 30)
+const gray=c=>{const v=Math.round(dark?30+(222-c):c);return`rgb(${v},${v},${v})`};
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let layers,bays,tris,lines,W,H,D,V,Xv,Yv,base,cols,top,rows,cell,T=calm?9:0,last=0,on=!calm,mouse=null,pull=0,mx=0,my=0;
+
+// The city, in 3D. x: along the street, y: height (the street is at 230, smaller is higher), c: out from the wall
+const buildings=[],legs=[],deck=[];
+const quad=(...p)=>p;
+function box(x,w,y,h,c,d){
+  const X=x+w,Y=y+h,C=c+d;
+  return[quad([x,y,c],[x,y,C],[x,Y,C],[x,Y,c]),quad([x,y,C],[X,y,C],[X,Y,C],[x,Y,C]),quad([x,y,c],[X,y,c],[X,y,C],[x,y,C])]; // near end, street side, roof
+}
+function spire(x,w,y,h,c,d){
+  const t=[x+w/2,y-h,c+d/2],p=[[x,y,c],[x,y,c+d],[x+w,y,c+d],[x+w,y,c]];
+  return p.map((q,i)=>[q,p[(i+1)%4],t]);
+}
+function round(x,y,c,rings){ // rings: [radius, height], from the bottom up
+  const f=[],at=(k,[q,h])=>{const t=k*Math.PI/6;return[x+Math.cos(t)*q/1.5,y-h,c+Math.sin(t)*q]};
+  for(let i=0;i<rings.length-1;i++)for(let k=0;k<12;k++)f.push([at(k,rings[i+1]),at(k+1,rings[i+1]),at(k+1,rings[i]),at(k,rings[i])]);
+  return f;
+}
+const build=(x,...solids)=>buildings.push({x,solids});
+build(-76,box(-76,62,138,92,16,84));
+build(40,box(40,52,170,60,22,72));
+build(112,box(112,68,128,102,12,88),box(126,40,106,22,28,56));
+build(206,box(206,50,160,70,30,66));
+build(280,box(280,120,100,130,12,94),box(318,82,56,44,24,72),box(358,42,16,40,40,46));
+build(432,box(432,52,150,80,20,74));
+build(512,box(512,74,92,138,18,82),spire(562,24,92,32,18,82),spire(536,26,92,50,18,82),spire(512,24,92,32,18,82));
+build(616,box(616,50,136,94,26,70));
+build(694,box(694,152,184,46,14,92),box(742,56,164,20,26,68),round(770,164,60,[[27,0],[27,16],[25,27],[18,38],[8,45],[5,47],[5,54],[0,70]]));
+build(876,box(876,50,120,110,24,70));
+build(950,box(950,48,74,156,28,64),box(961,26,46,28,42,36),spire(961,26,46,28,42,36));
+build(1022,box(1022,60,164,66,16,82));
+build(1104,box(1104,52,96,134,22,76));
+build(1180,box(1180,54,146,84,30,64));
+build(1258,box(1258,58,184,46,18,80));
+for(let x=1350,n=0;x<4600;x+=80+n%3*14,n++){const h=46+n*37%5*23;build(x,box(x,50,230-h,h,14+n%3*8,66+n%2*14))} // plain buildings, far away
+for(let x=-150;x<4600;x+=140){
+  legs.push({x:x+0,solids:[box(x,22,252,46,14,92)],flat:[[[x,252,106],[x,276,106],[x-34,252,106]],[[x+22,252,106],[x+22,276,106],[x+56,252,106]]]});
+  deck.push({x,solids:[box(x,140,230,22,0,120).slice(1)]});
+}
+const FAR=5; // how far the wall runs
+const wall=(a,b)=>{const z=1+a/Xv;return[Xv-Xv/z,Yv+b/z,z]}; // a: distance along the wall, b: height from eye level
+const street=(x,y,c=0)=>{const z=1+x*V*1.5/Xv;return[Xv+(c*V-Xv)/z,Yv+(base+(y-230)*V)/z,z]};
+function size(){
+  W=page.clientWidth;H=page.clientHeight;D=Math.min(devicePixelRatio||1,2);c.width=W*D;c.height=H*D;
+  // Everything is painted on one long wall that starts at the left edge and runs away to the point (Xv, Yv)
+  Xv=W*1.2;Yv=list.getBoundingClientRect().bottom-page.getBoundingClientRect().top+18;
+  V=(H-Yv)/290;base=H-75*V-Yv;
+  cell=Math.max(56,W*.062);cols=Math.ceil(FAR*Xv/cell/.866)+2;
+  top=Math.ceil((Yv+H*.5)/cell);rows=top+Math.ceil((H-Yv)*1.25/cell)+1;
+  bays=[];for(const f of[.16,.36,.56,.76]){const x=(Xv/(1.2-f)*1.2-Xv)/V/1.5;bays.push(71+140*Math.max(bays.length?(bays[bays.length-1]-71)/140+1:0,Math.round((x-71)/140)))}
+  fold();layers=null;
+}
+// The net: big hexagons of 24 small triangles. Each hexagon is shaded in three faces, so it looks like a folded cube
+const chance=(a,b)=>{const n=Math.sin(a*127.1+b*311.7)*43758.5453;return n-Math.floor(n)};
+function hexagon(x,y){ // the hexagon that a point (in triangle sides) belongs to
+  const q=x/.866,b0=Math.floor((y-q*1.5)/6),a0=Math.floor(q/2+(y-q*1.5)/6);let best=[9];
+  for(let b=b0-1;b<b0+3;b++)for(let a=a0-1;a<a0+3;a++){
+    const dx=x-(a-b)*1.732,dy=y-(a+a+4*b+a-b),d=dx*dx+dy*dy;if(d<best[0])best=[d,a,b,dx,dy];
+  }
+  return best;
+}
+function fold(){
+  tris=[];lines=[];const seen={},at=(i,j)=>[i*.866,j-i%2/2];
+  const add=(...k)=>{
+    const p=k.map(n=>at(...n)),x=(p[0][0]+p[1][0]+p[2][0])/3,y=(p[0][1]+p[1][1]+p[2][1])/3,[,a,b,dx,dy]=hexagon(x,y);
+    const angle=(Math.atan2(dy,dx)*180/Math.PI+390)%360,face=angle<120?-19:angle<240?-6:11; // right, left, top
+    const w=chance(a,b);
+    tris.push({k,a,b,tone:(face+(chance(x*9,y*7)-.5)*13)*(w<.25?.25:w<.6?.7:1)});
+    for(const[m,n]of[[0,1],[1,2],[2,0]]){
+      const id=[k[m],k[n]].sort((c,d)=>c[0]-d[0]||c[1]-d[1]).join();
+      if(seen[id])seen[id].edge=seen[id].home!=a+','+b;else lines.push(seen[id]={a:k[m],b:k[n],home:a+','+b,edge:false});
+    }
+  };
+  for(let i=0;i<cols-1;i++)for(let j=1;j<rows-1;j++)
+    if(i%2){add([i,j],[i,j+1],[i+1,j]);add([i+1,j-1],[i+1,j],[i,j])}
+    else{add([i,j],[i,j+1],[i+1,j+1]);add([i+1,j],[i+1,j+1],[i,j])}
+}
+// Every second column is shifted by half a triangle. Where each knot of the net is right now
+function knot(i,j){
+  let[x,y,z]=wall((i-1)*cell*.866+Math.sin(T*.5+j*.3+i*.2)*cell*.1,(j-top-i%2/2)*cell+Math.cos(T*.42+i*.28-j*.2)*cell*.1);
+  if(pull>.01){const dx=mx-x,dy=my-y,f=pull*.38*Math.exp(-(dx*dx+dy*dy)/(cell*cell*9));x+=dx*f;y+=dy*f}
+  return[x,y,z];
+}
+// Lines grow from their first end, the near ones first
+const CITY=6.5,late=x=>1+Math.max(0,x*V*1.5/Xv)*.6; // the moment when each part starts to appear
+function behind(g){for(let i=legs.length;i--;)part(g,legs[i],false)}
+function front(g){for(let i=deck.length;i--;)part(g,deck[i],false);for(let i=buildings.length;i--;)part(g,buildings[i],true)}
+// Draws one building or one piece of the bridge: only the faces that can be seen, each in its own gray
+function part(g,{x,solids,flat=[]},rises){
+  const z=street(x,0)[2];if(z>FAR+1||z<.3)return;
+  let up=Math.min(1,(T-late(x))/1.4);if(up<=0)return;up=1-(1-up)**3;
+  g.globalAlpha=rises?1:up;
+  const tall=y=>rises?230-(230-y)*up:y,line=gray(115+Math.max(0,Math.min(5,Math.floor((z-1)*1.3)))*13);
+  const size=26*(z>3.5?2.4:z>2?1.5:1),solid=(p)=>[p[0]*1.5*V,base+(tall(p[1])-230)*V,p[2]*V];
+  for(const f of flat){const q=f.map(p=>street(...p));g.beginPath();q.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();g.fillStyle=shade(-16,z);g.fill();g.strokeStyle=line;g.stroke()}
+  for(const faces of solids){
+    const mid=[0,0,0];let count=0;for(const f of faces)for(const p of f){solid(p).forEach((v,k)=>mid[k]+=v);count++}
+    const boxy=faces.length<4;
+    for(const f of faces){
+      const q=f.map(solid),A=[0,1,2].map(k=>q[1][k]-q[0][k]),B=[0,1,2].map(k=>q[q.length-1][k]-q[0][k]);
+      // Which way the face looks. Roofs, near ends and street sides are always in view; round and pointed shapes need the test
+      let N=[A[1]*B[2]-A[2]*B[1],A[2]*B[0]-A[0]*B[2],A[0]*B[1]-A[1]*B[0]];
+      if(q.length==4&&Math.hypot(...A)<.01){const E=[0,1,2].map(k=>q[2][k]-q[3][k]);N=[E[1]*B[2]-E[2]*B[1],E[2]*B[0]-E[0]*B[2],E[0]*B[1]-E[1]*B[0]]}
+      const n=Math.hypot(...N)||1,o=[0,1,2].map(k=>q.reduce((t,p)=>t+p[k],0)/q.length);
+      let sign=N[0]*(o[0]-mid[0]/count)+N[1]*(o[1]-mid[1]/count)+N[2]*(o[2]-mid[2]/count)<0?-1:1;
+      N=N.map(v=>v/n*sign);
+      if(!boxy&&N[0]*(o[0]+Xv)+N[1]*o[1]+N[2]*(o[2]-Xv)>=0)continue;
+      const tone=boxy?(f==faces[faces.length-1]&&f[0][1]==f[2][1]?14:f[0][0]==f[1][0]?-7:-26):14*Math.max(0,-N[1])**2-7*N[0]**2-26*Math.max(0,N[2])**2;
+      face(g,f.map(p=>[p[0],tall(p[1]),p[2]]),tone,boxy?size:0,z,line);
+    }
+  }
+  g.globalAlpha=1;
+}
+const shade=(n,z)=>{const v=Math.round((dark?30:222)+n*(dark?n<0?.6:1.4:1)/(.8+z*.2));return`rgb(${v},${v},${v})`};
+// One flat face, covered with rows of triangles, up and down
+function face(g,f,tone,size,z,line){
+  const p=f.map(q=>street(...q));
+  g.beginPath();p.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));g.closePath();g.fillStyle=shade(tone,z);g.fill();
+  if(size&&f.length==4){
+    const long=(a,b)=>Math.hypot((a[0]-b[0])*1.2,a[1]-b[1],a[2]-b[2]),n=Math.max(1,Math.round(long(f[0],f[1])/size)),m=Math.max(1,Math.round(long(f[0],f[3])/size));
+    const at=(u,v)=>{u/=n;v/=m;return street(...[0,1,2].map(k=>(f[0][k]*(1-u)+f[1][k]*u)*(1-v)+(f[3][k]*(1-u)+f[2][k]*u)*v))};
+    const tones=[new Path2D(),new Path2D()],net=new Path2D();
+    const three=(a,b,c,r)=>{if(r<.62){const t=tones[r<.31?0:1];t.moveTo(a[0],a[1]);t.lineTo(b[0],b[1]);t.lineTo(c[0],c[1]);t.closePath()}};
+    for(let j=0;j<m;j++)for(let i=0;i<n;i++){
+      const odd=j%2,tip=at(i+.5,j+odd),l=at(i,j+1-odd),k=at(i+1,j+1-odd);
+      three(tip,l,k,chance(i+f[0][0]*.7,j*3+tone));
+      if(i<n-1)three(tip,k,at(i+1.5,j+odd),chance(i*5+f[0][0],j+tone));
+      net.moveTo(l[0],l[1]);net.lineTo(tip[0],tip[1]);net.lineTo(k[0],k[1]);
+    }
+    for(let j=1;j<m;j++){const a=at(0,j),b=at(n,j);net.moveTo(a[0],a[1]);net.lineTo(b[0],b[1])}
+    tones.forEach((t,k)=>{g.fillStyle=shade(tone+(k?6:-6),z);g.fill(t)});
+    g.save();g.globalAlpha*=.45;g.strokeStyle=line;g.stroke(net);g.restore();
+  }
+  g.beginPath();p.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));g.closePath();g.strokeStyle=line;g.stroke();
+}
+function draw(){
+  g.setTransform(D,0,0,D,0,0);g.clearRect(0,0,W,H);g.lineWidth=1;g.lineJoin='round';
+  const P=[];for(let j=0;j<rows;j++){P[j]=[];for(let i=0;i<cols;i++)P[j][i]=knot(i,j)}
+  // Lines get lighter with distance, in six steps
+  const step=z=>Math.max(0,Math.min(5,Math.floor((z-1)*1.3))),net=[],spokes=[];for(let k=0;k<6;k++){net[k]=new Path2D();spokes[k]=new Path2D()}
+  const to=(path,a,b,start)=>{const k=Math.min(1,(T-start)/.6);if(k<=0)return;path.moveTo(a[0],a[1]);path.lineTo(a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k)};
+  const shades={},seen=p=>p[0]>-150&&p[0]<W+20&&p[1]>-150&&p[1]<H+150;
+  for(const t of tris){
+    const[a,b,c]=t.k.map(n=>P[n[1]][n[0]]);if(!seen(a))continue;
+    const show=Math.min(1,(T-(a[2]-1)*.45-.6)/1.2);if(show<=0)continue;
+    const light=t.tone*(.8+.3*Math.sin(T*.5+t.a*1.7+t.b*2.3))/(.85+a[2]*.15);
+    const n=Math.round(light*show/2)*2;if(!n)continue;
+    const p=shades[n]||(shades[n]=new Path2D());p.moveTo(a[0],a[1]);p.lineTo(b[0],b[1]);p.lineTo(c[0],c[1]);p.closePath();
+  }
+  for(const n in shades){const c=dark?222-n:222+ +n;g.fillStyle=gray(c);g.fill(shades[n])}
+  for(const l of lines){
+    const a=P[l.a[1]][l.a[0]],b=P[l.b[1]][l.b[0]];if(!seen(a)&&!seen(b))continue;
+    to((l.edge?net:spokes)[step(a[2])],a,b,(a[2]-1)*.45);
+  }
+  spokes.forEach((p,k)=>{const c=201+k*2;g.strokeStyle=gray(c);g.stroke(p)});
+  net.forEach((p,k)=>{const c=166+k*7;g.strokeStyle=gray(c);g.stroke(p)});
+
+  // The city stands still once it is built, so it is kept as two pictures: behind the bats and in front of them
+  if(T>CITY&&!layers)layers=[0,1].map(k=>{const o=document.createElement('canvas');o.width=c.width;o.height=c.height;const q=o.getContext('2d');q.setTransform(D,0,0,D,0,0);q.lineJoin='round';k?front(q):behind(q);return o});
+  layers?g.drawImage(layers[0],0,0,W,H):behind(g);
+  // Four small bats, each at its own opening. They fly up into the bridge, get smaller on the way and disappear in it
+  g.fillStyle=BG;g.strokeStyle=gray(51);
+  for(let n=0;n<4;n++){
+    const age=T-3.5-n*2.3;if(age<0)continue;
+    const p=age%10/7;if(p>=1)continue; // seven seconds of flight, three of rest
+    const side=(Math.floor(age/10)+n)%2?1:-1,left=1-p;
+    const[x,y,z]=street(bays[n]+side*left*40*Math.cos(p*7),256+left*48+Math.sin(p*19)*6*left,50+left*150);
+    const s=(5.4+n%2)*Math.max(1,V*.9)/Math.sqrt(z)*Math.min(1,p*8)*(.25+.75*left),w=Math.sin(T*13+n*2)*.7;if(s<.5)continue;
+    g.lineWidth=Math.min(1,s/3.5);
+    g.beginPath();
+    for(const d of[-1,1]){g.moveTo(x,y);g.lineTo(x+d*s*1,y-s*.35-w*s*.5);g.lineTo(x+d*s*.7,y+s*.45);g.closePath();g.moveTo(x+d*s,y-s*.35-w*s*.5);g.lineTo(x+d*s*2.1,y-w*s);g.lineTo(x+d*s*.7,y+s*.45);g.closePath()}
+    g.moveTo(x-s*.3,y-s*.35);g.lineTo(x+s*.3,y-s*.35);g.lineTo(x,y+s*.8);g.closePath();g.fill();g.stroke();
+  }
+  g.lineWidth=1;
+  layers?g.drawImage(layers[1],0,0,W,H):front(g);
+}
+function frame(t){if(!on)return;const dt=Math.min(.05,(t-last)/1000);last=t;T+=dt;pull+=((mouse?1:0)-pull)*.06;if(mouse){mx+=(mouse[0]-mx)*.12;my+=(mouse[1]-my)*.12}draw();requestAnimationFrame(frame)}
+function play(v){on=v;stop.textContent=v?'Stop the net':'Move the net';if(v){last=performance.now();requestAnimationFrame(frame)}else draw()}
+function paint(){
+  dark=root.dataset.mode=='dark';const css=getComputedStyle(root);BG=css.getPropertyValue('--page');
+  mode.textContent=dark?'Light':'Dark';layers=null;mode.setAttribute('aria-label',dark?'Switch to light mode':'Switch to dark mode');
+}
+mode.addEventListener('click',()=>{root.dataset.mode=dark?'light':'dark';try{localStorage.setItem('mode',root.dataset.mode)}catch{}paint();if(!on)draw()});
+addEventListener('modechange',()=>{paint();if(!on)draw()});
+stop.addEventListener('click',()=>play(!on));
+page.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse')return;const r=page.getBoundingClientRect();if(!mouse&&pull<.05){mx=e.clientX-r.left;my=e.clientY-r.top}mouse=[e.clientX-r.left,e.clientY-r.top]});
+page.addEventListener('pointerleave',()=>mouse=null);
+const ro=new ResizeObserver(()=>{size();draw()});ro.observe(page);
+paint();size();play(on);
+}
+</script>
+</body>
+</html>

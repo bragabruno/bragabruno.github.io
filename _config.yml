@@ -1,30 +1,9 @@
 title: Bruno Braga
-description: Tech Entrepreneur and Senior Software Engineer | CTO at Vest Social, Inc.
-logo: /assets/img/profile.jpg
-show_downloads: false
-theme: jekyll-theme-minimal
+description: Software engineer in Austin, Texas
 
-# Contact information
-email: braga.bruno81@gmail.com
-
-github:
-  is_project_page: false
-  owner_url: https://github.com/bragabruno
-  owner_name: Bruno Braga
-
-# Build settings
-plugins:
-  - jekyll-feed
-  - jekyll-seo-tag
-  - jekyll-remote-theme
-
-# Exclude files from processing
 exclude:
   - Gemfile
   - Gemfile.lock
-  - node_modules
-  - vendor/bundle/
-  - vendor/cache/
-  - vendor/gems/
-  - vendor/ruby/
-  - .github/
+  - LICENSE
+  - README.md
+  - vendor/
